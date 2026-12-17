@@ -49,6 +49,8 @@ Docs/           PLAN.md (decisions), kickoff and design docs
 ## Content workflow
 Read `content/README.md` (format and quality checklist). One file per question (`pNNN-qP.md`) with sourced answer and napkin math; a second reviewer re-checks the number against the source. Import with `npm run import -- --start <launch date>`; puzzle N goes live on `start + (N - 1)` days (Asia/Qatar). Re-running the import updates existing puzzles. There is no cron: a puzzle is live when its date is today or past and its status is not `draft`.
 
+To import from GitHub instead of a laptop: add the repository secret `SUPABASE_SERVICE_ROLE_KEY` (Settings > Secrets and variables > Actions), then Actions > **Import puzzles** > Run workflow (start date defaults to 2026-10-30). Pull requests that touch `content/questions` run the same dry run as a check.
+
 ## Moderation
 User submissions land in the `submissions` table. Review them in Supabase Studio (local: http://127.0.0.1:55323, Table Editor). Statuses: `new`, `reviewing`, `accepted`, `rejected`, `scheduled`. Accepted ideas are turned into content files by hand.
 
