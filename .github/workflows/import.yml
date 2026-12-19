@@ -1,0 +1,70 @@
+name: Import puzzles
+
+# Run by hand from the Actions tab (works from a phone): Actions > Import puzzles > Run workflow.
+# Imports content/questions into Supabase Cloud. Puzzle N publishes on start + (N - 1) days (Asia/Qatar).
+# Needs the repository secret SUPABASE_SERVICE_ROLE_KEY. Re-running is safe: existing puzzles are updated.
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: Start date of puzzle 1 (YYYY-MM-DD). Keep 2026-10-30 unless the whole schedule moves.
+        required: true
+        default: '2026-10-30'
+      dry_run:
+        description: Only validate and print the schedule, write nothing
+        type: boolean
+        default: false
+  # On pull requests that touch puzzles, only the dry run runs (no secrets, nothing written).
+  pull_request:
+    paths:
+      - 'content/questions/**'
+      - 'scripts/import-questions.ts'
+      - '.github/workflows/import.yml'
+
+concurrency:
+  group: import-puzzles-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Validate (dry run)
+        env:
+          START: ${{ inputs.start || '2026-10-30' }}
+        run: |
+          if ! printf '%s' "$START" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            echo "start must be YYYY-MM-DD"; exit 1
+          fi
+          npm run import -- --start "$START" --dry-run | tee dry-run.log
+          if ! grep -Eq ' 0 problem\(s\)\.' dry-run.log; then
+            echo "The dry run found problems (lines starting with !). Fix the files before importing."
+            exit 1
+          fi
+
+      - name: Import
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}
+        env:
+          START: ${{ inputs.start || '2026-10-30' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://ieehrcxumkibarjsqvbp.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Add the repository secret SUPABASE_SERVICE_ROLE_KEY first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          npm run import -- --start "$START"
